@@ -7,12 +7,22 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/extensions/context_extensions.dart';
 import '../../../routing/route_names.dart';
+import '../../../shared/enums.dart';
 import '../../common/widgets/glass_card.dart';
-import '../../common/widgets/story_space_card.dart';
+import '../../common/widgets/story_space_list_card.dart';
 import '../../common/widgets/app_button.dart';
 import 'home_viewmodel.dart';
+import 'widgets/filter_chips_bar.dart';
+import 'widgets/smart_suggestion_card.dart';
 
 /// Écran principal - Liste des Story Spaces
+/// 
+/// Affiche:
+/// - Header avec titre et bouton de création
+/// - Quick stats card avec statistiques globales
+/// - Smart suggestion card avec suggestions IA
+/// - Filter chips bar pour filtrer les stories
+/// - Liste des stories en format carte horizontale
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
   
@@ -23,11 +33,50 @@ class HomeScreen extends ConsumerWidget {
     return SafeArea(
       child: CustomScrollView(
         slivers: [
-          // Header
+          // Header avec titre et stats
           SliverToBoxAdapter(
             child: _Header(),
           ),
-          // Contenu
+          // Smart Suggestion Card
+          if (state.currentSuggestion != null && !state.isLoading)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: SmartSuggestionCard(
+                  suggestion: state.currentSuggestion,
+                  onTap: () {
+                    final storyId = state.currentSuggestion?.storyId;
+                    if (storyId != null) {
+                      context.pushNamed(
+                        RouteNames.storyDetails,
+                        pathParameters: {'id': storyId},
+                      );
+                    }
+                  },
+                  onNext: () {
+                    ref.read(homeViewModelProvider.notifier).nextSuggestion();
+                  },
+                ),
+              ),
+            ),
+          // Filter Chips Bar
+          if (!state.isLoading && state.storySpaces.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: FilterChipsBar(
+                  selectedFilter: state.selectedFilter,
+                  onFilterChanged: (filter) {
+                    ref.read(homeViewModelProvider.notifier).setFilter(filter);
+                  },
+                  onSmartFilterTap: () {
+                    // TODO: Implémenter le filtrage intelligent
+                    _showSmartFilterSheet(context);
+                  },
+                ),
+              ),
+            ),
+          // Contenu principal
           if (state.isLoading)
             SliverFillRemaining(
               child: Center(
@@ -47,31 +96,41 @@ class HomeScreen extends ConsumerWidget {
             const SliverFillRemaining(
               child: _EmptyView(),
             )
+          else if (state.filteredStorySpaces.isEmpty)
+            SliverFillRemaining(
+              child: _NoResultsView(
+                filter: state.selectedFilter,
+                onClearFilter: () {
+                  ref.read(homeViewModelProvider.notifier).setFilter(StoryFilter.all);
+                },
+              ),
+            )
           else
             SliverPadding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: AppSpacing.md,
-                  mainAxisSpacing: AppSpacing.md,
-                  childAspectRatio: 0.65, // Ajusté pour éviter l'overflow vertical
-                ),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
-                    final space = state.storySpaces[index];
-                    return StorySpaceCard(
-                      storySpace: space,
-                      index: index,
-                      onTap: () {
-                        context.pushNamed(
-                          RouteNames.storyDetails,
-                          pathParameters: {'id': space.id},
-                        );
-                      },
+                    final space = state.filteredStorySpaces[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: StorySpaceListCard(
+                        storySpace: space,
+                        index: index,
+                        onTap: () {
+                          context.pushNamed(
+                            RouteNames.storyDetails,
+                            pathParameters: {'id': space.id},
+                          );
+                        },
+                        onFavoriteToggle: () {
+                          ref.read(homeViewModelProvider.notifier)
+                              .toggleFavorite(space.id);
+                        },
+                      ),
                     );
                   },
-                  childCount: state.storySpaces.length,
+                  childCount: state.filteredStorySpaces.length,
                 ),
               ),
             ),
@@ -80,6 +139,59 @@ class HomeScreen extends ConsumerWidget {
             child: SizedBox(height: 100),
           ),
         ],
+      ),
+    );
+  }
+  
+  void _showSmartFilterSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        margin: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: context.backgroundElevated,
+          borderRadius: AppRadius.xlBorderRadius,
+          border: Border.all(color: context.glassBorder),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Handle
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: context.textTertiary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Icon(
+              LucideIcons.sparkles,
+              size: 48,
+              color: context.primaryPurple,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Filtrage Intelligent',
+              style: context.headlineMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Cette fonctionnalité sera disponible prochainement.\nL\'IA analysera vos stories pour vous proposer des tris pertinents.',
+              style: context.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'Compris',
+              variant: AppButtonVariant.secondary,
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -323,6 +435,93 @@ class _EmptyView extends StatelessWidget {
       backgroundColor: Colors.transparent,
       builder: (context) => const _CreateStorySheet(),
     );
+  }
+}
+
+/// Vue affichée quand le filtre ne retourne aucun résultat
+class _NoResultsView extends StatelessWidget {
+  final StoryFilter filter;
+  final VoidCallback onClearFilter;
+  
+  const _NoResultsView({
+    required this.filter,
+    required this.onClearFilter,
+  });
+  
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              _getIconForFilter(filter),
+              size: 64,
+              color: context.textTertiary,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              _getTitleForFilter(filter),
+              style: context.headlineMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _getMessageForFilter(filter),
+              style: context.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'Voir toutes les stories',
+              variant: AppButtonVariant.secondary,
+              onPressed: onClearFilter,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  
+  IconData _getIconForFilter(StoryFilter filter) {
+    switch (filter) {
+      case StoryFilter.all:
+        return LucideIcons.layers;
+      case StoryFilter.recentlyFed:
+        return LucideIcons.clock;
+      case StoryFilter.inactive:
+        return LucideIcons.moon;
+      case StoryFilter.favorites:
+        return LucideIcons.star;
+    }
+  }
+  
+  String _getTitleForFilter(StoryFilter filter) {
+    switch (filter) {
+      case StoryFilter.all:
+        return 'Aucune story';
+      case StoryFilter.recentlyFed:
+        return 'Pas de stories récentes';
+      case StoryFilter.inactive:
+        return 'Pas de stories inactives';
+      case StoryFilter.favorites:
+        return 'Pas de favoris';
+    }
+  }
+  
+  String _getMessageForFilter(StoryFilter filter) {
+    switch (filter) {
+      case StoryFilter.all:
+        return 'Commencez par créer votre première story';
+      case StoryFilter.recentlyFed:
+        return 'Aucune story n\'a été alimentée ces derniers jours';
+      case StoryFilter.inactive:
+        return 'Toutes vos stories sont actives. Bravo !';
+      case StoryFilter.favorites:
+        return 'Appuyez sur l\'étoile pour ajouter une story aux favoris';
+    }
   }
 }
 

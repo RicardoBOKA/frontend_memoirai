@@ -1,5 +1,6 @@
 import 'moment.dart';
 import 'generated_chapter.dart';
+import '../../shared/enums.dart';
 
 /// Représente un espace de story (voyage, événement, période de vie)
 /// C'est le conteneur principal pour les moments et les chapitres générés
@@ -13,6 +14,10 @@ class StorySpace {
   final List<Moment> moments;
   final List<GeneratedChapter> chapters;
   
+  /// Indique si cette story est marquée comme favorite par l'utilisateur
+  /// TODO: isFavorite sera synchronisé avec backend
+  final bool isFavorite;
+  
   const StorySpace({
     required this.id,
     required this.title,
@@ -22,13 +27,53 @@ class StorySpace {
     this.coverImageUrl,
     this.moments = const [],
     this.chapters = const [],
+    this.isFavorite = false,
   });
+  
+  // ══════════════════════════════════════════════════════════════
+  // COMPTEURS DE BASE
+  // ══════════════════════════════════════════════════════════════
   
   /// Nombre total de moments
   int get momentCount => moments.length;
   
   /// Nombre de chapitres générés
   int get chapterCount => chapters.length;
+  
+  // ══════════════════════════════════════════════════════════════
+  // COMPTEURS DE MÉDIAS
+  // ══════════════════════════════════════════════════════════════
+  
+  /// Nombre de moments audio (vocaux)
+  int get audioCount => moments.where((m) => m.type == MomentType.audio).length;
+  
+  /// Nombre de moments photo
+  int get photoCount => moments.where((m) => m.type == MomentType.photo).length;
+  
+  /// Nombre de moments vidéo
+  int get videoCount => moments.where((m) => m.type == MomentType.video).length;
+  
+  /// Nombre de moments texte
+  int get textCount => moments.where((m) => m.type == MomentType.text).length;
+  
+  /// Nombre total de médias (audio + photo + vidéo)
+  int get mediaCount => audioCount + photoCount + videoCount;
+  
+  /// Indique si la story contient des médias
+  bool get hasMedia => mediaCount > 0;
+  
+  /// Indique si la story contient des audios
+  bool get hasAudio => audioCount > 0;
+  
+  /// Indique si la story contient des photos
+  bool get hasPhotos => photoCount > 0;
+  
+  /// Indique si la story contient des vidéos
+  bool get hasVideos => videoCount > 0;
+  
+  // ══════════════════════════════════════════════════════════════
+  // DATES ET ACTIVITÉ
+  // ══════════════════════════════════════════════════════════════
   
   /// Date du dernier moment ajouté
   DateTime? get lastMomentDate {
@@ -45,6 +90,21 @@ class StorySpace {
     return dates.last.difference(dates.first);
   }
   
+  /// Nombre de jours depuis la dernière mise à jour
+  int get daysSinceLastUpdate {
+    return DateTime.now().difference(updatedAt).inDays;
+  }
+  
+  /// Indique si la story est considérée comme inactive (plus de 7 jours sans activité)
+  bool get isInactive => daysSinceLastUpdate > 7;
+  
+  /// Indique si la story a été récemment alimentée (moins de 3 jours)
+  bool get isRecentlyFed => daysSinceLastUpdate <= 3;
+  
+  // ══════════════════════════════════════════════════════════════
+  // MÉTHODES UTILITAIRES
+  // ══════════════════════════════════════════════════════════════
+  
   /// Copie avec modifications
   StorySpace copyWith({
     String? id,
@@ -55,6 +115,7 @@ class StorySpace {
     String? coverImageUrl,
     List<Moment>? moments,
     List<GeneratedChapter>? chapters,
+    bool? isFavorite,
   }) {
     return StorySpace(
       id: id ?? this.id,
@@ -65,6 +126,7 @@ class StorySpace {
       coverImageUrl: coverImageUrl ?? this.coverImageUrl,
       moments: moments ?? this.moments,
       chapters: chapters ?? this.chapters,
+      isFavorite: isFavorite ?? this.isFavorite,
     );
   }
   
@@ -83,6 +145,7 @@ class StorySpace {
       chapters: (json['chapters'] as List<dynamic>?)
           ?.map((e) => GeneratedChapter.fromJson(e as Map<String, dynamic>))
           .toList() ?? [],
+      isFavorite: json['is_favorite'] as bool? ?? false,
     );
   }
   
@@ -97,6 +160,7 @@ class StorySpace {
       'cover_image_url': coverImageUrl,
       'moments': moments.map((e) => e.toJson()).toList(),
       'chapters': chapters.map((e) => e.toJson()).toList(),
+      'is_favorite': isFavorite,
     };
   }
   
@@ -112,4 +176,3 @@ class StorySpace {
   @override
   int get hashCode => id.hashCode;
 }
-

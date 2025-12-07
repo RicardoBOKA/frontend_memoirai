@@ -1,6 +1,7 @@
 import '../models/story_space.dart';
 import '../models/moment.dart';
 import '../models/generated_chapter.dart';
+import '../models/smart_suggestion.dart';
 import '../../shared/enums.dart';
 
 /// Repository avec des données mockées pour développer l'UI
@@ -11,46 +12,85 @@ class MockRepository {
   // ══════════════════════════════════════════════════════════════
   
   static List<StorySpace> getMockStorySpaces() {
+    final now = DateTime.now();
+    
     return [
       StorySpace(
         id: 'ss-1',
         title: 'Voyage au Japon 🇯🇵',
         description: 'Deux semaines inoubliables à travers Tokyo, Kyoto et Osaka',
         createdAt: DateTime(2024, 3, 15),
-        updatedAt: DateTime(2024, 4, 2),
+        updatedAt: now.subtract(const Duration(days: 12)), // Inactive
         coverImageUrl: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=400',
         moments: _getMockMomentsForJapan(),
         chapters: _getMockChaptersForJapan(),
+        isFavorite: true,
       ),
       StorySpace(
         id: 'ss-2',
         title: 'Mon premier marathon',
         description: 'De la préparation à la ligne d\'arrivée',
         createdAt: DateTime(2024, 1, 10),
-        updatedAt: DateTime(2024, 4, 20),
+        updatedAt: now.subtract(const Duration(days: 1)), // Recently fed
         coverImageUrl: 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=400',
         moments: _getMockMomentsForMarathon(),
         chapters: [],
+        isFavorite: false,
       ),
       StorySpace(
         id: 'ss-3',
         title: 'Rénovation de l\'appartement',
         description: 'Journal de notre grand projet déco',
         createdAt: DateTime(2024, 2, 1),
-        updatedAt: DateTime(2024, 5, 15),
+        updatedAt: now.subtract(const Duration(days: 20)), // Very inactive
         coverImageUrl: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400',
-        moments: [],
+        moments: _getMockMomentsForRenovation(),
         chapters: [],
+        isFavorite: false,
       ),
       StorySpace(
         id: 'ss-4',
         title: 'Été 2024 en famille',
         description: null,
         createdAt: DateTime(2024, 6, 1),
-        updatedAt: DateTime(2024, 6, 1),
+        updatedAt: now.subtract(const Duration(hours: 5)), // Recently fed
         coverImageUrl: null,
         moments: [],
         chapters: [],
+        isFavorite: true,
+      ),
+    ];
+  }
+  
+  static List<Moment> _getMockMomentsForRenovation() {
+    return [
+      Moment(
+        id: 'm-20',
+        storySpaceId: 'ss-3',
+        type: MomentType.photo,
+        title: 'Avant travaux - salon',
+        mediaUrls: ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400'],
+        createdAt: DateTime(2024, 2, 1, 10, 0),
+        capturedAt: DateTime(2024, 2, 1, 10, 0),
+      ),
+      Moment(
+        id: 'm-21',
+        storySpaceId: 'ss-3',
+        type: MomentType.video,
+        title: 'Time-lapse peinture',
+        mediaUrls: ['https://example.com/video.mp4'],
+        createdAt: DateTime(2024, 2, 15, 14, 0),
+        capturedAt: DateTime(2024, 2, 15, 14, 0),
+      ),
+      Moment(
+        id: 'm-22',
+        storySpaceId: 'ss-3',
+        type: MomentType.audio,
+        title: 'Réflexions sur le projet',
+        transcription: 'Après deux semaines de travaux, on commence à voir le résultat...',
+        createdAt: DateTime(2024, 2, 20, 20, 0),
+        capturedAt: DateTime(2024, 2, 20, 20, 0),
+        metadata: {'duration_seconds': 120},
       ),
     ];
   }
@@ -204,6 +244,77 @@ Ce premier soir, épuisés par le décalage horaire mais incapables de dormir ta
     final spaces = getMockStorySpaces();
     final space = spaces.where((s) => s.id == storySpaceId).firstOrNull;
     return _simulateNetworkDelay(space?.chapters ?? []);
+  }
+  
+  // ══════════════════════════════════════════════════════════════
+  // SUGGESTIONS INTELLIGENTES (MOCK)
+  // ══════════════════════════════════════════════════════════════
+  
+  /// Génère des suggestions mockées basées sur les stories actuelles
+  /// TODO: Remplacer par appel API au moteur IA backend
+  static Future<List<SmartSuggestion>> getSuggestions(List<StorySpace> stories) async {
+    final suggestions = <SmartSuggestion>[];
+    final now = DateTime.now();
+    
+    // Suggestion pour stories inactives
+    for (final story in stories) {
+      if (story.isInactive) {
+        suggestions.add(SmartSuggestion(
+          id: 'sug-inactive-${story.id}',
+          type: SuggestionType.feedStory,
+          message: 'Vous n\'avez rien ajouté à "${story.title}" depuis ${story.daysSinceLastUpdate} jours',
+          storyId: story.id,
+          storyTitle: story.title,
+          metadata: {'inactive_days': story.daysSinceLastUpdate},
+          createdAt: now,
+          priority: story.daysSinceLastUpdate > 14 ? 2 : 1,
+        ));
+      }
+    }
+    
+    // Suggestion pour ajouter des photos
+    final storiesWithPhotoPotential = stories.where((s) => s.photoCount < 3 && s.momentCount > 0);
+    if (storiesWithPhotoPotential.isNotEmpty) {
+      final story = storiesWithPhotoPotential.first;
+      suggestions.add(SmartSuggestion(
+        id: 'sug-photos-${story.id}',
+        type: SuggestionType.addPhotos,
+        message: 'Ajoutez des photos à "${story.title}" pour enrichir votre histoire',
+        storyId: story.id,
+        storyTitle: story.title,
+        createdAt: now,
+        priority: 1,
+      ));
+    }
+    
+    // Suggestion pour générer un chapitre
+    final storiesReadyForChapter = stories.where((s) => s.momentCount >= 3 && s.chapterCount == 0);
+    for (final story in storiesReadyForChapter.take(1)) {
+      suggestions.add(SmartSuggestion(
+        id: 'sug-chapter-${story.id}',
+        type: SuggestionType.newChapter,
+        message: '"${story.title}" a ${story.momentCount} moments - prêt pour un chapitre !',
+        storyId: story.id,
+        storyTitle: story.title,
+        metadata: {'moment_count': story.momentCount},
+        createdAt: now,
+        priority: 2,
+      ));
+    }
+    
+    // Suggestion générale de capture
+    suggestions.add(SmartSuggestion(
+      id: 'sug-capture-reminder',
+      type: SuggestionType.captureReminder,
+      message: 'Qu\'avez-vous vécu aujourd\'hui ? Capturez ce moment !',
+      createdAt: now,
+      priority: 0,
+    ));
+    
+    // Trier par priorité
+    suggestions.sort((a, b) => b.priority.compareTo(a.priority));
+    
+    return _simulateNetworkDelay(suggestions, milliseconds: 200);
   }
 }
 
